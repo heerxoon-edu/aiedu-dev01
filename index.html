@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>토론 의견 수집</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: #f5f5f5;
+      color: #333;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    /* 화면 전환 */
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* 헤더 */
+    .header {
+      background: linear-gradient(135deg, #ff8c00, #ffb347);
+      color: white;
+      padding: 20px 16px;
+      text-align: center;
+      margin-bottom: 24px;
+      border-radius: 0 0 16px 16px;
+    }
+    .header h1 { font-size: 1.4rem; font-weight: 700; }
+    .header .subtitle { font-size: 0.85rem; opacity: 0.9; margin-top: 4px; }
+
+    /* 카드 */
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    /* 폼 */
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: #555;
+      margin-bottom: 6px;
+    }
+    label.required::after { content: ' *'; color: #e74c3c; }
+
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      font-family: 'Noto Sans KR', sans-serif;
+      font-size: 0.95rem;
+      color: #333;
+      transition: border-color 0.2s;
+      outline: none;
+    }
+    input[type="text"]:focus, textarea:focus { border-color: #ff8c00; }
+    textarea { resize: vertical; min-height: 80px; }
+
+    .form-group { margin-bottom: 16px; }
+
+    /* 학교급 버튼 */
+    .level-buttons { display: flex; gap: 8px; }
+    .level-btn {
+      flex: 1;
+      padding: 10px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      background: white;
+      font-family: 'Noto Sans KR', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      color: #666;
+    }
+    .level-btn.selected {
+      border-color: #ff8c00;
+      background: #fff8f0;
+      color: #ff8c00;
+    }
+
+    /* 입장 버튼 */
+    .stance-buttons { display: flex; gap: 8px; }
+    .stance-btn {
+      flex: 1;
+      padding: 10px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      background: white;
+      font-family: 'Noto Sans KR', sans-serif;
+      font-size: 0.95rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      color: #666;
+    }
+    .stance-btn[data-stance="찬성"].selected { border-color: #2ecc71; background: #eafaf1; color: #27ae60; }
+    .stance-btn[data-stance="반대"].selected { border-color: #e74c3c; background: #fdedec; color: #c0392b; }
+    .stance-btn[data-stance="중립"].selected { border-color: #95a5a6; background: #f2f3f4; color: #7f8c8d; }
+
+    /* 공통 버튼 */
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 10px;
+      font-family: 'Noto Sans KR', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+    }
+    .btn-primary { background: linear-gradient(135deg, #ff8c00, #ffb347); color: white; }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(255,140,0,0.4);
+    }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: #f5f5f5; color: #555; margin-top: 10px; }
+    .btn-secondary:hover { background: #e8e8e8; }
+    .btn-outline { background: white; border: 2px solid #ff8c00; color: #ff8c00; margin-top: 10px; }
+    .btn-outline:hover { background: #fff8f0; }
+
+    /* 통계 */
+    .stats { display: flex; gap: 8px; margin-bottom: 16px; }
+    .stat-card {
+      flex: 1;
+      background: white;
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+    .stat-card .count { font-size: 1.5rem; font-weight: 700; }
+    .stat-card .label { font-size: 0.75rem; color: #888; margin-top: 2px; }
+    .stat-card.total    .count { color: #ff8c00; }
+    .stat-card.agree    .count { color: #27ae60; }
+    .stat-card.disagree .count { color: #c0392b; }
+    .stat-card.neutral  .count { color: #7f8c8d; }
+
+    /* 필터 */
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .filter-btn {
+      padding: 6px 14px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 20px;
+      background: white;
+      font-family: 'Noto Sans KR', sans-serif;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      color: #666;
+    }
+    .filter-btn.active { border-color: #ff8c00; background: #ff8c00; color: white; }
+    .filter-btn.refresh { margin-left: auto; }
+
+    /* 레코드 카드 */
+    .record-list { display: flex; flex-direction: column; gap: 10px; }
+    .record-card {
+      background: white;
+      border-radius: 10px;
+      padding: 14px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+      border-left: 4px solid #e0e0e0;
+    }
+    .record-card.stance-찬성 { border-left-color: #2ecc71; }
+    .record-card.stance-반대 { border-left-color: #e74c3c; }
+    .record-card.stance-중립 { border-left-color: #95a5a6; }
+
+    .record-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .record-name { font-weight: 700; font-size: 0.95rem; }
+    .stance-badge {
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .stance-badge.찬성 { background: #eafaf1; color: #27ae60; }
+    .stance-badge.반대 { background: #fdedec; color: #c0392b; }
+    .stance-badge.중립 { background: #f2f3f4; color: #7f8c8d; }
+    .record-time { font-size: 0.75rem; color: #aaa; margin-left: auto; }
+
+    .record-body dt { font-size: 0.75rem; color: #888; margin-top: 6px; }
+    .record-body dd { font-size: 0.85rem; color: #444; margin-left: 0; }
+
+    /* 메시지 */
+    .message {
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .message.error   { background: #fdedec; color: #c0392b; border: 1px solid #f5b7b1; }
+    .message.success { background: #eafaf1; color: #27ae60; border: 1px solid #a9dfbf; }
+    .message.show { display: block; }
+
+    /* 빈 상태 / 로딩 */
+    .placeholder {
+      text-align: center;
+      padding: 40px 20px;
+      color: #aaa;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ===== 화면 1: 설정 화면 (교사용) ===== -->
+<div id="screen-setup" class="screen active">
+  <div class="header">
+    <h1>토론 의견 수집</h1>
+    <p class="subtitle">교사용 설정 화면</p>
+  </div>
+  <div class="container">
+    <div class="card">
+      <div class="form-group">
+        <label class="required" for="topic-input">토론 주제</label>
+        <input type="text" id="topic-input" placeholder="예) 인공지능 사용을 교실에서 허용해야 한다">
+      </div>
+      <div class="form-group">
+        <label class="required">학교급</label>
+        <div class="level-buttons">
+          <button class="level-btn" data-level="초등">초등</button>
+          <button class="level-btn" data-level="중등">중등</button>
+          <button class="level-btn selected" data-level="고등">고등</button>
+        </div>
+      </div>
+    </div>
+    <div id="setup-msg" class="message error"></div>
+    <button class="btn btn-primary" id="btn-start">수업 시작</button>
+    <button class="btn btn-outline" id="btn-goto-view">전체 의견 조회 →</button>
+  </div>
+</div>
+
+<!-- ===== 화면 2: 학생 입력 화면 ===== -->
+<div id="screen-student" class="screen">
+  <div class="header">
+    <h1>토론 의견 제출</h1>
+    <p class="subtitle" id="student-topic-sub"></p>
+  </div>
+  <div class="container">
+    <div id="student-msg" class="message error"></div>
+    <div class="card">
+      <div class="form-group">
+        <label class="required" for="student-name">이름</label>
+        <input type="text" id="student-name" placeholder="이름을 입력하세요">
+      </div>
+      <div class="form-group">
+        <label class="required" id="lbl-stance">주장</label>
+        <div class="stance-buttons">
+          <button class="stance-btn" data-stance="찬성">찬성</button>
+          <button class="stance-btn" data-stance="반대">반대</button>
+          <button class="stance-btn" data-stance="중립">중립</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="required" id="lbl-reason">주장의 근거</label>
+        <textarea id="input-reason" placeholder="내용을 입력하세요"></textarea>
+      </div>
+      <div class="form-group">
+        <label id="lbl-evidence">논거 및 자료</label>
+        <textarea id="input-evidence" placeholder="내용을 입력하세요"></textarea>
+      </div>
+      <div class="form-group">
+        <label id="lbl-counter">반론 및 재반박</label>
+        <textarea id="input-counter" placeholder="내용을 입력하세요"></textarea>
+      </div>
+      <div class="form-group">
+        <label id="lbl-learned">관점 변화</label>
+        <textarea id="input-learned" placeholder="내용을 입력하세요"></textarea>
+      </div>
+    </div>
+    <div id="submit-msg" class="message"></div>
+    <button class="btn btn-primary" id="btn-submit" disabled>제출하기</button>
+    <button class="btn btn-secondary" id="btn-back-setup">← 설정으로 돌아가기</button>
+  </div>
+</div>
+
+<!-- ===== 화면 3: 전체 조회 화면 (교사용) ===== -->
+<div id="screen-view" class="screen">
+  <div class="header">
+    <h1>전체 의견 조회</h1>
+    <p class="subtitle" id="view-topic-sub"></p>
+  </div>
+  <div class="container">
+    <div class="stats">
+      <div class="stat-card total">
+        <div class="count" id="stat-total">0</div>
+        <div class="label">전체</div>
+      </div>
+      <div class="stat-card agree">
+        <div class="count" id="stat-agree">0</div>
+        <div class="label">찬성</div>
+      </div>
+      <div class="stat-card disagree">
+        <div class="count" id="stat-disagree">0</div>
+        <div class="label">반대</div>
+      </div>
+      <div class="stat-card neutral">
+        <div class="count" id="stat-neutral">0</div>
+        <div class="label">중립</div>
+      </div>
+    </div>
+    <div class="filter-row">
+      <button class="filter-btn active" data-filter="전체">전체</button>
+      <button class="filter-btn" data-filter="찬성">찬성</button>
+      <button class="filter-btn" data-filter="반대">반대</button>
+      <button class="filter-btn" data-filter="중립">중립</button>
+      <button class="filter-btn refresh" id="btn-refresh">새로고침</button>
+    </div>
+    <div id="record-list" class="record-list">
+      <div class="placeholder">불러오는 중...</div>
+    </div>
+    <button class="btn btn-secondary" id="btn-back-from-view">← 설정으로 돌아가기</button>
+  </div>
+</div>
+
+<script>
+  // ── Supabase 클라이언트 초기화 ──
+  let db;
+  try {
+    db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  } catch (e) {
+    console.error('Supabase 초기화 실패:', e);
+  }
+
+  // ── 학교급별 입력 레이블 ──
+  const LABELS = {
+    '초등': {
+      stance:   '나는 어떻게 생각해요?',
+      reason:   '왜 그렇게 생각했나요?',
+      evidence: '어떤 예를 들 수 있나요?',
+      counter:  '다른 생각도 있나요?',
+      learned:  '오늘 새로 알게 된 것'
+    },
+    '중등': {
+      stance:   '나의 입장',
+      reason:   '그렇게 생각한 이유',
+      evidence: '구체적인 근거나 예시',
+      counter:  '반대 의견에 대한 생각',
+      learned:  '토론 후 생각이 바뀐 점'
+    },
+    '고등': {
+      stance:   '주장',
+      reason:   '주장의 근거',
+      evidence: '논거 및 자료',
+      counter:  '반론 및 재반박',
+      learned:  '관점 변화'
+    }
+  };
+
+  // ── 앱 상태 ──
+  let currentTopic  = '';
+  let currentLevel  = '고등';
+  let selectedStance = '';
+  let allRecords    = [];
+  let currentFilter = '전체';
+
+  // ── 화면 전환 ──
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    window.scrollTo(0, 0);
+  }
+
+  // ── 메시지 표시/숨김 ──
+  function showMsg(el, text, type = 'error') {
+    el.textContent = text;
+    el.className = `message ${type} show`;
+  }
+  function hideMsg(el) {
+    el.className = 'message';
+  }
+
+  // ── 학교급 선택 ──
+  document.querySelectorAll('.level-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.level-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      currentLevel = btn.dataset.level;
+    });
+  });
+
+  // ── [수업 시작] 버튼 ──
+  document.getElementById('btn-start').addEventListener('click', () => {
+    const topic  = document.getElementById('topic-input').value.trim();
+    const msgEl  = document.getElementById('setup-msg');
+    if (!topic) {
+      showMsg(msgEl, '토론 주제를 입력해 주세요.');
+      return;
+    }
+    hideMsg(msgEl);
+    currentTopic = topic;
+    openStudentScreen();
+  });
+
+  // ── [전체 의견 조회] 버튼 ──
+  document.getElementById('btn-goto-view').addEventListener('click', () => {
+    currentTopic = document.getElementById('topic-input').value.trim();
+    document.getElementById('view-topic-sub').textContent = currentTopic || '(주제 미설정)';
+    showScreen('screen-view');
+    fetchRecords();
+  });
+
+  // ── 학생 입력 화면 초기화 후 열기 ──
+  function openStudentScreen() {
+    const lbl = LABELS[currentLevel];
+
+    // 레이블 적용
+    document.getElementById('lbl-stance').textContent   = lbl.stance + ' *';
+    document.getElementById('lbl-reason').textContent   = lbl.reason + ' *';
+    document.getElementById('lbl-evidence').textContent = lbl.evidence;
+    document.getElementById('lbl-counter').textContent  = lbl.counter;
+    document.getElementById('lbl-learned').textContent  = lbl.learned;
+    document.getElementById('student-topic-sub').textContent = currentTopic;
+
+    // 폼 리셋
+    document.getElementById('student-name').value  = '';
+    document.getElementById('input-reason').value  = '';
+    document.getElementById('input-evidence').value = '';
+    document.getElementById('input-counter').value  = '';
+    document.getElementById('input-learned').value  = '';
+    selectedStance = '';
+    document.querySelectorAll('.stance-btn').forEach(b => b.classList.remove('selected'));
+    document.getElementById('btn-submit').disabled = true;
+    hideMsg(document.getElementById('student-msg'));
+    hideMsg(document.getElementById('submit-msg'));
+
+    showScreen('screen-student');
+  }
+
+  // ── 설정 화면 복귀 ──
+  document.getElementById('btn-back-setup').addEventListener('click', () => showScreen('screen-setup'));
+  document.getElementById('btn-back-from-view').addEventListener('click', () => showScreen('screen-setup'));
+
+  // ── 입장 선택 ──
+  document.querySelectorAll('.stance-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.stance-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedStance = btn.dataset.stance;
+      validateForm();
+    });
+  });
+
+  // ── 필수 항목 검사 → 제출 버튼 활성화 ──
+  function validateForm() {
+    const name   = document.getElementById('student-name').value.trim();
+    const reason = document.getElementById('input-reason').value.trim();
+    document.getElementById('btn-submit').disabled = !(name && selectedStance && reason);
+  }
+  ['student-name', 'input-reason'].forEach(id =>
+    document.getElementById(id).addEventListener('input', validateForm)
+  );
+
+  // ── 제출 ──
+  document.getElementById('btn-submit').addEventListener('click', async () => {
+    const submitBtn = document.getElementById('btn-submit');
+    const submitMsg = document.getElementById('submit-msg');
+
+    if (!db) {
+      showMsg(submitMsg, 'Supabase 연결이 설정되지 않았습니다. config.js를 확인해 주세요.');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = '제출 중...';
+    hideMsg(submitMsg);
+
+    const record = {
+      topic:        currentTopic,
+      school_level: currentLevel,
+      student_name: document.getElementById('student-name').value.trim(),
+      stance:       selectedStance,
+      reason:       document.getElementById('input-reason').value.trim(),
+      evidence:     document.getElementById('input-evidence').value.trim(),
+      counter:      document.getElementById('input-counter').value.trim(),
+      learned:      document.getElementById('input-learned').value.trim()
+    };
+
+    try {
+      const { error } = await db.from('debate_records').insert([record]);
+      if (error) throw error;
+
+      showMsg(submitMsg, '✓ 의견이 제출되었습니다!', 'success');
+      // 입력 필드 리셋 (이름은 유지해 연속 제출 편의)
+      document.getElementById('input-reason').value   = '';
+      document.getElementById('input-evidence').value = '';
+      document.getElementById('input-counter').value  = '';
+      document.getElementById('input-learned').value  = '';
+      selectedStance = '';
+      document.querySelectorAll('.stance-btn').forEach(b => b.classList.remove('selected'));
+    } catch (e) {
+      console.error('제출 오류:', e);
+      showMsg(submitMsg, '제출 중 오류가 발생했습니다. 다시 시도해 주세요.');
+    } finally {
+      submitBtn.textContent = '제출하기';
+      validateForm();
+    }
+  });
+
+  // ── 전체 데이터 불러오기 ──
+  async function fetchRecords() {
+    const listEl = document.getElementById('record-list');
+    listEl.innerHTML = '<div class="placeholder">불러오는 중...</div>';
+
+    if (!db) {
+      listEl.innerHTML = '<div class="placeholder">Supabase 연결이 설정되지 않았습니다.</div>';
+      return;
+    }
+
+    try {
+      const { data, error } = await db
+        .from('debate_records')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+
+      allRecords = data || [];
+      updateStats();
+      renderRecords();
+    } catch (e) {
+      console.error('데이터 불러오기 오류:', e);
+      listEl.innerHTML = '<div class="placeholder">데이터를 불러오지 못했습니다.</div>';
+    }
+  }
+
+  // ── 통계 업데이트 ──
+  function updateStats() {
+    document.getElementById('stat-total').textContent    = allRecords.length;
+    document.getElementById('stat-agree').textContent    = allRecords.filter(r => r.stance === '찬성').length;
+    document.getElementById('stat-disagree').textContent = allRecords.filter(r => r.stance === '반대').length;
+    document.getElementById('stat-neutral').textContent  = allRecords.filter(r => r.stance === '중립').length;
+  }
+
+  // ── 레코드 렌더링 ──
+  function renderRecords() {
+    const listEl  = document.getElementById('record-list');
+    const records = currentFilter === '전체'
+      ? allRecords
+      : allRecords.filter(r => r.stance === currentFilter);
+
+    if (records.length === 0) {
+      listEl.innerHTML = '<div class="placeholder">제출된 의견이 없습니다.</div>';
+      return;
+    }
+
+    listEl.innerHTML = records.map(r => {
+      const lbl  = LABELS[r.school_level] || LABELS['고등'];
+      const time = new Date(r.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+      return `
+        <div class="record-card stance-${r.stance}">
+          <div class="record-header">
+            <span class="record-name">${escape(r.student_name)}</span>
+            <span class="stance-badge ${r.stance}">${r.stance}</span>
+            <span class="record-time">${time}</span>
+          </div>
+          <dl class="record-body">
+            ${r.reason   ? `<dt>${lbl.reason}</dt><dd>${escape(r.reason)}</dd>` : ''}
+            ${r.evidence ? `<dt>${lbl.evidence}</dt><dd>${escape(r.evidence)}</dd>` : ''}
+            ${r.counter  ? `<dt>${lbl.counter}</dt><dd>${escape(r.counter)}</dd>` : ''}
+            ${r.learned  ? `<dt>${lbl.learned}</dt><dd>${escape(r.learned)}</dd>` : ''}
+          </dl>
+        </div>`;
+    }).join('');
+  }
+
+  // XSS 방지용 이스케이프
+  function escape(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ── 필터 버튼 ──
+  document.querySelectorAll('.filter-btn[data-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn[data-filter]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentFilter = btn.dataset.filter;
+      renderRecords();
+    });
+  });
+
+  // ── 새로고침 ──
+  document.getElementById('btn-refresh').addEventListener('click', fetchRecords);
+</script>
+</body>
+</html>
